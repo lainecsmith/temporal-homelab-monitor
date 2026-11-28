@@ -17,14 +17,14 @@ services:
       - worker.py
       - --role=controller
       - --address=${TEMPORAL_ADDRESS:?set TEMPORAL_ADDRESS in deploy/.env}
-      - --namespace=${TEMPORAL_NAMESPACE:-default}
+      - --namespace=${TEMPORAL_NAMESPACE:-homelab-monitor}
 
   dashboard:
     <<: *app
     command: ["uvicorn", "dashboard.app:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       TEMPORAL_ADDRESS: ${TEMPORAL_ADDRESS:?set TEMPORAL_ADDRESS in deploy/.env}
-      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-homelab-monitor}
       DASHBOARD_DB: /data/dashboard.sqlite3
     ports:
       # No authentication: bind to 127.0.0.1 if the LAN isn't trusted.

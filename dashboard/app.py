@@ -26,7 +26,7 @@ STATIC = FsPath(__file__).with_name("static")
 def build_fleet() -> Fleet:
     gateway = TemporalGateway(
         os.getenv("TEMPORAL_ADDRESS", "localhost:7233"),
-        os.getenv("TEMPORAL_NAMESPACE", "default"),
+        os.getenv("TEMPORAL_NAMESPACE", "homelab-monitor"),
         query_timeout_s=float(os.getenv("QUERY_TIMEOUT_S", "5")))
     return Fleet(
         gateway, Store(os.getenv("DASHBOARD_DB", "dashboard.sqlite3")), CONTROLLER_QUEUE,

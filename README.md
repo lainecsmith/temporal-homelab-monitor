@@ -34,7 +34,7 @@ details are in [dashboard/README.md](dashboard/README.md).
 On startup the host worker registers its own entity workflow (`host-<name>`,
 where `<name>` is the short, lowercase hostname; override with
 `--hostname`) and triggers an immediate refresh. There's no separate
-registration step. Both roles also take `--namespace` (default `default`).
+registration step. Both roles also take `--namespace` (default `homelab-monitor`).
 
 To see a host's first snapshot from the command line (optional; this also
 registers the host if its worker hasn't yet):
@@ -264,3 +264,9 @@ changes without patching.
 - **First switch:** existing unversioned workflows move to the first Current
   version on their next task (within 30 seconds here). Keep the unversioned
   controller running until they have.
+
+### Home Assistant OS support (later)
+
+- Investigate how to monitor a Home Assistant OS host, including whether to
+  run the host worker as an add-on or use a Home Assistant API, and which host
+  metrics and deployment options would be available.

@@ -2,7 +2,7 @@
 all:
   vars:
     temporal_address: 192.168.1.10:7233   # required
-    # temporal_namespace: default
+    # temporal_namespace: homelab-monitor
     # monitor_version: main               # branch, tag or commit to deploy
   children:
     controller:                           # exactly one: runs controller + dashboard in Docker

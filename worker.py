@@ -22,7 +22,7 @@ async def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--role", choices=["controller", "host", "both"], default="both")
     p.add_argument("--address", default="localhost:7233")
-    p.add_argument("--namespace", default="default")
+    p.add_argument("--namespace", default="homelab-monitor")
     p.add_argument("--hostname", default=local_hostname())
     args = p.parse_args()
 
