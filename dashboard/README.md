@@ -20,7 +20,7 @@ Settings (environment variables): `TEMPORAL_ADDRESS` (localhost:7233), `TEMPORAL
 
 ## Tests
 
-    uv run pytest dashboard                                  # backend logic, no Temporal needed
+    uv run pytest                                            # backend logic and host collectors, no Temporal needed
     node --test dashboard/frontend_tests/*.test.mjs          # frontend, no browser or npm install
 
 The frontend tests use `frontend_tests/fixtures.json`, which is generated from the real
@@ -32,8 +32,8 @@ Regenerate it after changing the payload shape:
 ## What the page shows
 
 - **Fleet:** counts (each says how many hosts it covers), filter chips, one card per host.
-- **Host:** metrics, OS updates with how long each has been waiting, hardware, containers with
-  update status. More than 10 pending packages collapse behind a toggle.
+- **Host:** metrics, OS updates with how long each has been waiting, hardware, native systemd
+  services, and containers with update status. More than 10 pending packages collapse behind a toggle.
 - **Control plane banner:** controller down, Temporal unreachable, starting, dashboard error,
   and the dashboard service itself being unreachable are separate states. In all of them, host
   status reads "Last known" with a time instead of claiming online or offline.

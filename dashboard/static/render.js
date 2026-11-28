@@ -147,6 +147,13 @@ const dockerSummary = (h) => {
     : d.state === "error" ? "Docker unavailable" : "";
 };
 
+const servicesSummary = (h) => {
+  const s = h.services || {};
+  return s.state === "ok" ? `${s.active_count} active services`
+    : s.state === "empty" ? "No native services"
+    : s.state === "error" ? "Services unavailable" : "";
+};
+
 function extras(h) {
   const m = h.metrics;
   if (!m) return "";
@@ -172,11 +179,12 @@ export function hostCard(h, now) {
     ? `<div class="bars">${bar("CPU", m.cpu_pct, dim)}${bar("Memory", m.mem_pct, dim)}${bar("Disk", m.disk_used_pct, dim)}</div>`
     : `<p class="muted small">${esc(h.last_error || "Waiting for the first snapshot.")}</p>`;
   const pills = h.has_data ? updatePills(h).map((p) => pill(p.text, p.tone)).join("") : "";
+  const software = [dockerSummary(h), servicesSummary(h)].filter(Boolean).join(" · ");
   return `<a class="card host" href="#/host/${encodeURIComponent(h.host)}">` +
     `<div class="card-head"><div><div class="strong ${dim ? "muted" : ""}">${esc(h.host)}</div>` +
     `<div class="muted small">${esc(m ? m.os : "")}</div></div>${statePill(h, now)}</div>` +
     `${body}<div class="pills">${pills}</div>` +
-    `<div class="card-foot muted small"><span>${esc(dockerSummary(h))}</span><span>${esc(extras(h))}</span></div></a>`;
+    `<div class="card-foot muted small"><span>${esc(software)}</span><span>${esc(extras(h))}</span></div></a>`;
 }
 
 const metric = (label, value, sub, muted) =>
@@ -351,6 +359,27 @@ function containersPanel(h, ages) {
     `<div class="crow head small muted"><div>Container</div><div>State</div><div>CPU · Mem</div><div>Image update</div></div>${rows}`);
 }
 
+function servicesPanel(h) {
+  const s = h.services || {};
+  if (s.state !== "ok" && s.state !== "empty" && s.state !== "error") return "";
+  if (s.state === "error") {
+    return panel("Native services", "", note(`Couldn't read systemd services: ${s.error}`, "warn"));
+  }
+  if (s.state === "empty") return panel("Native services", "", note("No systemd services found on this host."));
+  const right = `${s.active_count} active · ${s.total} total`;
+  const rows = s.units.map((unit) => {
+    const active = unit.active || "unknown";
+    const sub = unit.sub && unit.sub !== active ? ` · ${unit.sub}` : "";
+    const tone = active === "active" ? "ok"
+      : active === "failed" ? "bad"
+        : ["activating", "deactivating", "reloading"].includes(active) ? "warn" : "muted";
+    return `<div class="row"><span class="service-label"><span class="mono small strong">${esc(unit.unit)}</span>` +
+      `${unit.description ? `<span class="small muted"> · ${esc(unit.description)}</span>` : ""}</span>` +
+      `${pill(`${active}${sub}`, tone)}</div>`;
+  }).join("");
+  return panel("Native services", right, rows);
+}
+
 export function renderHost(h, ctx = {}) {
   const now = ctx.now ?? Date.now();
   const ages = {};
@@ -371,7 +400,8 @@ export function renderHost(h, ctx = {}) {
     `<button data-action="refresh" data-host="${esc(enc)}">${busy.includes(`${h.host}:refresh`) ? "Refreshing…" : "Refresh"}</button>` +
     `<button data-action="check-updates" data-host="${esc(enc)}">${busy.includes(`${h.host}:check`) ? "Checking…" : "Check for updates"}</button></div></div>` +
     noData + metricRow(h) + hardwarePanel(h) +
-    (h.has_data ? osPanel(h, now, ages, ctx.expandPackages) : "") + (h.has_data ? containersPanel(h, ages) : "");
+    (h.has_data ? osPanel(h, now, ages, ctx.expandPackages) : "") +
+    (h.has_data ? servicesPanel(h) : "") + (h.has_data ? containersPanel(h, ages) : "");
 }
 
 export function renderNotFound(name) {

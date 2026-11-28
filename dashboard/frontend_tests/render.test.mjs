@@ -34,6 +34,9 @@ test("untrusted strings never reach the page as markup", () => {
   h.updates.os.packages[0].name = evil;
   h.updates.error = evil;
   h.last_error = evil;
+  h.services = { state: "ok", active_count: 1, total: 1, units: [
+    { unit: evil, description: evil, active: "active", sub: "running" },
+  ] };
   assert.ok(!renderHost(h, { now: NOW }).includes("<script>"));
 
   h.docker = { state: "error", error: evil, hint: null, containers: [] };
@@ -228,6 +231,33 @@ test("containers: new versions, new builds and unknowns are told apart", () => {
   assert.match(html, /exited/);
   // redis and restic are up to date; the unknown image must not be counted among them
   assert.equal(count(html, ">Up to date<"), 2);
+});
+
+test("native systemd services are shown with their status", () => {
+  const h = nas();
+  h.services = { state: "ok", active_count: 1, total: 2, units: [
+    { unit: "jellyfin.service", description: "Jellyfin Media Server", active: "active", sub: "running" },
+    { unit: "pihole-FTL.service", description: "Pi-hole FTL", active: "failed", sub: "failed" },
+  ] };
+  const html = renderHost(h, { now: NOW });
+  assert.match(html, /Native services/);
+  assert.match(html, /jellyfin\.service/);
+  assert.match(html, /Jellyfin Media Server/);
+  assert.match(html, /pihole-FTL\.service/);
+  assert.match(html, /1 active · 2 total/);
+  assert.match(html, /class="pill bad">failed/);
+});
+
+test("native services distinguish absent, empty, and unreadable systemd", () => {
+  const h = nas();
+  h.services = { state: "absent", units: [], total: 0, active_count: 0 };
+  assert.ok(!renderHost(h, { now: NOW }).includes("Native services"));
+
+  h.services = { state: "empty", units: [], total: 0, active_count: 0 };
+  assert.match(renderHost(h, { now: NOW }), /No systemd services found/);
+
+  h.services = { state: "error", error: "permission denied", units: [], total: 0, active_count: 0 };
+  assert.match(renderHost(h, { now: NOW }), /Couldn&#39;t read systemd services: permission denied/);
 });
 
 test("OS panel wording for each empty state", () => {

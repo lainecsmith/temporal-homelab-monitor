@@ -63,6 +63,22 @@ def _docker_base(info: Optional[dict]) -> dict:
     return {**base, "state": "ok" if containers else "empty", "raw": containers}
 
 
+# ---------------------------------------------------------------- native services
+
+def _services_base(info: Optional[dict]) -> dict:
+    """state: unknown (no data yet) | absent | error | empty | ok"""
+    base = {"state": "unknown", "error": None, "raw": []}
+    if info is None:
+        return base
+    raw = info.get("services")
+    if raw is None:
+        return {**base, "state": "absent"}
+    if raw.get("error"):
+        return {**base, "state": "error", "error": raw["error"]}
+    units = raw.get("units") or []
+    return {**base, "state": "ok" if units else "empty", "raw": units}
+
+
 # ---------------------------------------------------------------- updates
 
 def _image_item(entry: dict) -> dict:
@@ -206,6 +222,7 @@ def normalize(snapshot: dict, index_stale_hours: float = INDEX_STALE_HOURS) -> d
     metrics = _metrics(info)
     cores = metrics["cpu_cores"] if metrics else None
     docker = _docker_base(info)
+    services = _services_base(info)
     updates_raw = snapshot.get("updates")
 
     os_block = _os(updates_raw, index_stale_hours)
@@ -213,6 +230,14 @@ def normalize(snapshot: dict, index_stale_hours: float = INDEX_STALE_HOURS) -> d
     containers = [_container(c, cores, images) for c in docker.pop("raw")]
     docker = {**docker, "containers": containers, "total": len(containers),
               "running": sum(1 for c in containers if c["state"] == "running")}
+    units = [{
+        "unit": unit.get("unit"),
+        "description": unit.get("description"),
+        "active": unit.get("active"),
+        "sub": unit.get("sub"),
+    } for unit in services.pop("raw")]
+    services = {**services, "units": units, "total": len(units),
+                "active_count": sum(1 for unit in units if unit["active"] == "active")}
 
     os_ok = os_block["state"] == "ok"
     has_docker = None if info is None else docker["state"] != "absent"
@@ -224,6 +249,7 @@ def normalize(snapshot: dict, index_stale_hours: float = INDEX_STALE_HOURS) -> d
         "last_error": snapshot.get("last_error"),
         "metrics": metrics,
         "docker": docker,
+        "services": services,
         "updates": {**_updates_state(snapshot), "os": os_block, "images": images},
         "summary": {
             "os_updates": os_block["count"] if os_ok else None,

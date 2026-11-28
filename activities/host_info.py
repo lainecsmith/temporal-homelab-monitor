@@ -160,6 +160,40 @@ def _docker() -> Optional[dict]:
     return {"containers": containers, "error": None}
 
 
+def _systemd_services() -> Optional[dict]:
+    """None when systemd isn't available; otherwise loaded service units and any query error."""
+    if not shutil.which("systemctl"):
+        return None
+    try:
+        out = subprocess.run(
+            ["systemctl", "list-units", "--type=service", "--all", "--no-pager", "--output=json"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return {"units": [], "error": "systemctl timed out after 10s"}
+    except OSError as e:
+        return {"units": [], "error": str(e)}
+    if out.returncode != 0:
+        return {"units": [], "error": out.stderr.strip() or f"systemctl exited {out.returncode}"}
+    try:
+        units = json.loads(out.stdout)
+    except json.JSONDecodeError as e:
+        return {"units": [], "error": f"systemctl returned invalid JSON: {e.msg}"}
+    if not isinstance(units, list) or any(
+        not isinstance(unit, dict) or not isinstance(unit.get("unit"), str) for unit in units
+    ):
+        return {"units": [], "error": "systemctl returned an unexpected service list"}
+    return {
+        "units": [{
+            "unit": unit["unit"],
+            "description": unit.get("description") or "",
+            "active": unit.get("active") or "unknown",
+            "sub": unit.get("sub") or "",
+        } for unit in units],
+        "error": None,
+    }
+
+
 @activity.defn
 def collect_host_info() -> dict:
     mem = psutil.virtual_memory()
@@ -180,4 +214,5 @@ def collect_host_info() -> dict:
         "gpus": _gpus(),
         "pi": _pi_extras(),
         "docker": _docker(),
+        "services": _systemd_services(),
     }

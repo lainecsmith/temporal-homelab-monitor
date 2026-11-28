@@ -38,6 +38,24 @@ def test_docker_counts():
     assert n["docker"]["state"] == "ok" and (n["docker"]["running"], n["docker"]["total"]) == (1, 2)
 
 
+def test_native_services_are_normalized_and_count_active_units():
+    raw = {"units": [
+        {"unit": "jellyfin.service", "description": "Jellyfin Media Server", "active": "active", "sub": "running"},
+        {"unit": "pihole-FTL.service", "description": "Pi-hole FTL", "active": "failed", "sub": "failed"},
+    ], "error": None}
+    services = normalize(snap(inf=info(services=raw)))["services"]
+    assert services["state"] == "ok" and (services["active_count"], services["total"]) == (1, 2)
+    assert [unit["unit"] for unit in services["units"]] == ["jellyfin.service", "pihole-FTL.service"]
+
+
+def test_native_services_distinguish_absent_empty_and_error():
+    assert normalize(snap())["services"]["state"] == "absent"
+    empty = normalize(snap(inf=info(services={"units": [], "error": None})))["services"]
+    assert empty["state"] == "empty" and empty["total"] == 0
+    failed = normalize(snap(inf=info(services={"units": [], "error": "systemctl unavailable"})))["services"]
+    assert failed["state"] == "error" and failed["error"] == "systemctl unavailable"
+
+
 def test_never_checked_updates_are_not_zero():
     d = {"containers": [container()], "error": None}
     n = normalize(snap(inf=info(docker=d)))
