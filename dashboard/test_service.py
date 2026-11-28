@@ -65,6 +65,18 @@ def test_healthy_poll_stores_snapshots_and_reports_ok():
     assert h["b"]["state"] == "offline" and not h["b"]["meta"]["stale"]  # offline is data, not a failure
 
 
+def test_native_services_from_temporal_reach_the_dashboard_host_view():
+    snapshot = snap("a", inf=info())
+    snapshot["services"] = {
+        "units": [{"unit": "jellyfin.service", "active": "active", "sub": "running"}],
+        "error": None,
+    }
+    f = fleet(FakeGateway(["a"], {"a": snapshot})); poll(f)
+    services = f.host_view("a")["services"]
+    assert services["state"] == "ok"
+    assert services["units"][0]["unit"] == "jellyfin.service"
+
+
 def test_before_the_first_poll_stored_data_is_marked_stale():
     store = Store(); store.save("a", snap("a"), "earlier")
     h = hosts_by_name(fleet(FakeGateway(), store))["a"]

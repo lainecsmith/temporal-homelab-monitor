@@ -405,7 +405,7 @@ export function renderHost(h, ctx = {}) {
     `<button data-action="check-updates" data-host="${esc(enc)}">${busy.includes(`${h.host}:check`) ? "Checking…" : "Check for updates"}</button></div></div>` +
     noData + metricRow(h) + hardwarePanel(h) +
     (h.has_data ? osPanel(h, now, ages, ctx.expandPackages) : "") +
-    (h.has_data ? servicesPanel(h, now) : "") + (h.has_data ? containersPanel(h, ages) : "");
+    servicesPanel(h, now) + (h.has_data ? containersPanel(h, ages) : "");
 }
 
 export function renderNotFound(name) {

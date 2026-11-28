@@ -261,6 +261,16 @@ test("native services distinguish absent, empty, and unreadable systemd", () => 
   assert.match(renderHost(h, { now: NOW }), /Couldn&#39;t read systemd services: permission denied/);
 });
 
+test("native services render even when the host-info block is absent", () => {
+  const h = nas();
+  h.has_data = false;
+  h.metrics = null;
+  h.services = { state: "ok", active_count: 1, total: 1, units: [
+    { unit: "jellyfin.service", description: "Jellyfin", active: "active", sub: "running" },
+  ] };
+  assert.match(renderHost(h, { now: NOW }), /jellyfin\.service/);
+});
+
 test("OS panel wording for each empty state", () => {
   const never = nas();
   never.updates = { state: "never_checked", checked_at: null, last_attempt_at: null, error: null, data_is_stale: false,
