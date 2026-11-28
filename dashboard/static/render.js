@@ -359,14 +359,18 @@ function containersPanel(h, ages) {
     `<div class="crow head small muted"><div>Container</div><div>State</div><div>CPU · Mem</div><div>Image update</div></div>${rows}`);
 }
 
-function servicesPanel(h) {
+function servicesPanel(h, now) {
   const s = h.services || {};
   if (s.state !== "ok" && s.state !== "empty" && s.state !== "error") return "";
+  const checked = s.checked_at ? `checked ${ago(s.checked_at, now)}` : "";
   if (s.state === "error") {
-    return panel("Native services", "", note(`Couldn't read systemd services: ${s.error}`, "warn"));
+    return panel("Native services", checked, note(`Couldn't read systemd services: ${s.error}`, "warn"));
   }
-  if (s.state === "empty") return panel("Native services", "", note("No systemd services found on this host."));
-  const right = `${s.active_count} active · ${s.total} total`;
+  if (s.state === "empty") {
+    return panel("Native services", `0 active · 0 total${checked ? ` · ${checked}` : ""}`,
+      note("No systemd services found on this host."));
+  }
+  const right = `${s.active_count} active · ${s.total} total${checked ? ` · ${checked}` : ""}`;
   const rows = s.units.map((unit) => {
     const active = unit.active || "unknown";
     const sub = unit.sub && unit.sub !== active ? ` · ${unit.sub}` : "";
@@ -401,7 +405,7 @@ export function renderHost(h, ctx = {}) {
     `<button data-action="check-updates" data-host="${esc(enc)}">${busy.includes(`${h.host}:check`) ? "Checking…" : "Check for updates"}</button></div></div>` +
     noData + metricRow(h) + hardwarePanel(h) +
     (h.has_data ? osPanel(h, now, ages, ctx.expandPackages) : "") +
-    (h.has_data ? servicesPanel(h) : "") + (h.has_data ? containersPanel(h, ages) : "");
+    (h.has_data ? servicesPanel(h, now) : "") + (h.has_data ? containersPanel(h, ages) : "");
 }
 
 export function renderNotFound(name) {

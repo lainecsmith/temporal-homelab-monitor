@@ -34,7 +34,11 @@ details are in [dashboard/README.md](dashboard/README.md).
 On startup the host worker registers its own entity workflow (`host-<name>`,
 where `<name>` is the short, lowercase hostname; override with
 `--hostname`) and triggers an immediate refresh. There's no separate
-registration step. Both roles also take `--namespace` (default `homelab-monitor`).
+registration step. Automatic host snapshots and update checks then run hourly;
+the dashboard's Refresh and Check for updates actions still run immediately.
+Both roles also take `--namespace` (default `homelab-monitor`).
+New workflows use the hourly cadence immediately; existing histories switch when
+they continue as new, preserving Temporal replay compatibility.
 
 To see a host's first snapshot from the command line (optional; this also
 registers the host if its worker hasn't yet):
@@ -51,7 +55,7 @@ Force a refresh:
 
     temporal workflow signal --address <central-box>:7233 --workflow-id host-<name> --name force_refresh
 
-Check for updates now (otherwise every 6 hours; results are in the snapshot's `updates`):
+Check for updates now (otherwise every hour; results are in the snapshot's `updates`):
 
     temporal workflow signal --address <central-box>:7233 --workflow-id host-<name> --name check_updates
 
@@ -186,7 +190,7 @@ or `docker container prune` for all of them).
 
 ## Update checks
 
-Every 6 hours, or on the `check_updates` signal, each host reports pending
+Every hour, or on the `check_updates` signal, each host reports pending
 updates in the snapshot's `updates`:
 
 - `updates.host`: OS packages from apt, dnf, pacman (`checkupdates`) or macOS
@@ -244,7 +248,7 @@ changes without patching.
 - **Workflow:** mark `HostWorkflow` Pinned. In the loop, also continue-as-new
   when `workflow.info().is_target_worker_deployment_version_changed()`, passing
   `initial_versioning_behavior=ContinueAsNewVersioningBehavior.AUTO_UPGRADE`, so
-  each host moves to a new version within about one 30-second cycle. (Upgrade
+  each host moves to a new version within about an hour. (Upgrade
   on continue-as-new is in Public Preview.) Fill new `state` keys with defaults,
   since a new version receives the previous version's `state`.
 - **Workers:** only the controller gets a `deployment_config`, with the git
@@ -262,7 +266,7 @@ changes without patching.
   which may not show versioned pollers; if so, it would report the controller
   as down and needs to describe the worker deployment version instead.
 - **First switch:** existing unversioned workflows move to the first Current
-  version on their next task (within 30 seconds here). Keep the unversioned
+  version on their next task (within one hour here). Keep the unversioned
   controller running until they have.
 
 ### Home Assistant OS support (later)

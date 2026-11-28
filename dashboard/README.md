@@ -32,8 +32,9 @@ Regenerate it after changing the payload shape:
 ## What the page shows
 
 - **Fleet:** counts (each says how many hosts it covers), filter chips, one card per host.
-- **Host:** metrics, OS updates with how long each has been waiting, hardware, native systemd
-  services, and containers with update status. More than 10 pending packages collapse behind a toggle.
+- **Host:** system info, native systemd services, and OS/container update checks refresh hourly.
+  The dashboard still polls Temporal every 15 seconds for display freshness; manual refresh and
+  update-check actions run immediately. More than 10 pending packages collapse behind a toggle.
 - **Control plane banner:** controller down, Temporal unreachable, starting, dashboard error,
   and the dashboard service itself being unreachable are separate states. In all of them, host
   status reads "Last known" with a time instead of claiming online or offline.

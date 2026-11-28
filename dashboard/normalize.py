@@ -65,18 +65,21 @@ def _docker_base(info: Optional[dict]) -> dict:
 
 # ---------------------------------------------------------------- native services
 
-def _services_base(info: Optional[dict]) -> dict:
+def _services_base(info: Optional[dict], snapshot: dict) -> dict:
     """state: unknown (no data yet) | absent | error | empty | ok"""
-    base = {"state": "unknown", "error": None, "raw": []}
+    base = {"state": "unknown", "error": None, "checked_at": None, "raw": []}
     if info is None:
-        return base
-    raw = info.get("services")
+        raw = None
+    else:
+        raw = info.get("services")
+    if raw is None:
+        raw = snapshot.get("services")
     if raw is None:
         return {**base, "state": "absent"}
     if raw.get("error"):
-        return {**base, "state": "error", "error": raw["error"]}
+        return {**base, "state": "error", "error": raw["error"], "checked_at": raw.get("checked_at")}
     units = raw.get("units") or []
-    return {**base, "state": "ok" if units else "empty", "raw": units}
+    return {**base, "state": "ok" if units else "empty", "checked_at": raw.get("checked_at"), "raw": units}
 
 
 # ---------------------------------------------------------------- updates
@@ -222,7 +225,7 @@ def normalize(snapshot: dict, index_stale_hours: float = INDEX_STALE_HOURS) -> d
     metrics = _metrics(info)
     cores = metrics["cpu_cores"] if metrics else None
     docker = _docker_base(info)
-    services = _services_base(info)
+    services = _services_base(info, snapshot)
     updates_raw = snapshot.get("updates")
 
     os_block = _os(updates_raw, index_stale_hours)

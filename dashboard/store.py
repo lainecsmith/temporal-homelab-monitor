@@ -49,7 +49,7 @@ class Store:
 
     def _track_updates(self, host: str, n: dict, prev_attempt: Optional[str]) -> None:
         """Rules that keep the aging clock honest:
-        - only look at a check once (compare the attempt timestamp), not every 30 s poll
+        - only look at a check once (compare the attempt timestamp), not every dashboard poll
         - a failed or missing check neither creates nor resolves anything
         - an OS package can only be resolved if the stored list was complete (the workflow caps
           it), otherwise "missing from the list" could just mean "past the cap"."""

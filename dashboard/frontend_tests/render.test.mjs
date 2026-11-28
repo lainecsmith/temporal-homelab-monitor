@@ -235,7 +235,7 @@ test("containers: new versions, new builds and unknowns are told apart", () => {
 
 test("native systemd services are shown with their status", () => {
   const h = nas();
-  h.services = { state: "ok", active_count: 1, total: 2, units: [
+  h.services = { state: "ok", active_count: 1, total: 2, checked_at: "2026-10-23T14:02:13+00:00", units: [
     { unit: "jellyfin.service", description: "Jellyfin Media Server", active: "active", sub: "running" },
     { unit: "pihole-FTL.service", description: "Pi-hole FTL", active: "failed", sub: "failed" },
   ] };
@@ -245,6 +245,7 @@ test("native systemd services are shown with their status", () => {
   assert.match(html, /Jellyfin Media Server/);
   assert.match(html, /pihole-FTL\.service/);
   assert.match(html, /1 active · 2 total/);
+  assert.match(html, /checked just now/);
   assert.match(html, /class="pill bad">failed/);
 });
 

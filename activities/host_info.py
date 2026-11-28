@@ -4,11 +4,16 @@ import platform
 import re
 import shutil
 import subprocess
+import threading
 import time
 from typing import Optional
 
 import psutil
 from temporalio import activity
+
+_SYSTEMD_SERVICES_CACHE_TTL = 3600
+_SYSTEMD_SERVICES_CACHE = {"polled_at": None, "result": None}
+_SYSTEMD_SERVICES_LOCK = threading.Lock()
 
 
 def _os_pretty_name() -> str:
@@ -160,7 +165,7 @@ def _docker() -> Optional[dict]:
     return {"containers": containers, "error": None}
 
 
-def _systemd_services() -> Optional[dict]:
+def _query_systemd_services() -> Optional[dict]:
     """None when systemd isn't available; otherwise loaded service units and any query error."""
     if not shutil.which("systemctl"):
         return None
@@ -192,6 +197,20 @@ def _systemd_services() -> Optional[dict]:
         } for unit in units],
         "error": None,
     }
+
+
+def _systemd_services(now: Optional[float] = None) -> Optional[dict]:
+    """Cache service discovery between host snapshots; refresh it once per hour."""
+    now = time.monotonic() if now is None else now
+    with _SYSTEMD_SERVICES_LOCK:
+        polled_at = _SYSTEMD_SERVICES_CACHE["polled_at"]
+        if polled_at is not None and now - polled_at < _SYSTEMD_SERVICES_CACHE_TTL:
+            return _SYSTEMD_SERVICES_CACHE["result"]
+        result = _query_systemd_services()
+        if result is not None:
+            result = {**result, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        _SYSTEMD_SERVICES_CACHE.update(polled_at=now, result=result)
+        return result
 
 
 @activity.defn

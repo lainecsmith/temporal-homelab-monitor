@@ -56,6 +56,18 @@ def test_native_services_distinguish_absent_empty_and_error():
     assert failed["state"] == "error" and failed["error"] == "systemctl unavailable"
 
 
+def test_native_services_at_snapshot_level_are_visible():
+    snapshot = snap(inf=info())
+    snapshot["services"] = {
+        "units": [{"unit": "jellyfin.service", "active": "active", "sub": "running"}],
+        "error": None,
+        "checked_at": "2026-11-28T12:00:00Z",
+    }
+    services = normalize(snapshot)["services"]
+    assert services["state"] == "ok" and services["units"][0]["unit"] == "jellyfin.service"
+    assert services["checked_at"] == "2026-11-28T12:00:00Z"
+
+
 def test_never_checked_updates_are_not_zero():
     d = {"containers": [container()], "error": None}
     n = normalize(snap(inf=info(docker=d)))

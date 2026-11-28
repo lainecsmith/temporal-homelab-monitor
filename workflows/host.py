@@ -12,8 +12,9 @@ with workflow.unsafe.imports_passed_through():
     from activities.updates import check_updates
     from common import host_queue
 
-POLL_INTERVAL = timedelta(seconds=30)
-UPDATE_CHECK_INTERVAL = timedelta(hours=6)
+LEGACY_POLL_INTERVAL = timedelta(seconds=30)
+HOURLY_POLL_INTERVAL = timedelta(hours=1)
+LEGACY_UPDATE_CHECK_INTERVAL = timedelta(hours=6)
 
 
 @workflow.defn
@@ -34,9 +35,13 @@ class HostWorkflow:
         self.refresh_requested = False
         self.update_check_requested = False
         self.update_task: Optional[asyncio.Task] = None
+        self.hourly_checks = False
+        self.poll_interval = LEGACY_POLL_INTERVAL
 
     @workflow.run
     async def run(self, host: str, state: Optional[dict] = None) -> None:
+        self.hourly_checks = workflow.patched("hourly-host-monitoring")
+        self.poll_interval = HOURLY_POLL_INTERVAL if self.hourly_checks else LEGACY_POLL_INTERVAL
         while True:
             self.refresh_requested = False
             await self._collect()
@@ -46,7 +51,7 @@ class HostWorkflow:
 
             try:
                 await workflow.wait_condition(
-                    lambda: self.refresh_requested, timeout=POLL_INTERVAL
+                    lambda: self.refresh_requested, timeout=self.poll_interval
                 )
             except asyncio.TimeoutError:
                 pass
@@ -83,10 +88,12 @@ class HostWorkflow:
     def _update_check_due(self) -> bool:
         if self.state["status"] != "online" or (self.update_task and not self.update_task.done()):
             return False
+        if self.hourly_checks:
+            return True
         if self.update_check_requested or self.state["updates_checked_at"] is None:
             return True
         last = datetime.fromisoformat(self.state["updates_checked_at"])
-        return workflow.now() - last >= UPDATE_CHECK_INTERVAL
+        return workflow.now() - last >= LEGACY_UPDATE_CHECK_INTERVAL
 
     async def _check_updates(self) -> None:
         try:
