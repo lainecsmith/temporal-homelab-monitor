@@ -150,7 +150,6 @@ const dockerSummary = (h) => {
 const servicesSummary = (h) => {
   const s = h.services || {};
   return s.state === "ok" ? `${s.active_count} active services`
-    : s.state === "empty" ? "No native services"
     : s.state === "error" ? "Services unavailable" : "";
 };
 
@@ -361,15 +360,12 @@ function containersPanel(h, ages) {
 
 function servicesPanel(h, now) {
   const s = h.services || {};
-  if (s.state !== "ok" && s.state !== "empty" && s.state !== "error") return "";
   const checked = s.checked_at ? `checked ${ago(s.checked_at, now)}` : "";
   if (s.state === "error") {
     return panel("Native services", checked, note(`Couldn't read systemd services: ${s.error}`, "warn"));
   }
-  if (s.state === "empty") {
-    return panel("Native services", `0 active · 0 total${checked ? ` · ${checked}` : ""}`,
-      note("No systemd services found on this host."));
-  }
+  // Nothing reported (or nothing to report): keep the section out of the page.
+  if (s.state !== "ok" || !s.units || !s.units.length) return "";
   const right = `${s.active_count} active · ${s.total} total${checked ? ` · ${checked}` : ""}`;
   const rows = s.units.map((unit) => {
     const active = unit.active || "unknown";
@@ -405,7 +401,7 @@ export function renderHost(h, ctx = {}) {
     `<button data-action="check-updates" data-host="${esc(enc)}">${busy.includes(`${h.host}:check`) ? "Checking…" : "Check for updates"}</button></div></div>` +
     noData + metricRow(h) + hardwarePanel(h) +
     (h.has_data ? osPanel(h, now, ages, ctx.expandPackages) : "") +
-    servicesPanel(h, now) + (h.has_data ? containersPanel(h, ages) : "");
+    (h.has_data ? containersPanel(h, ages) : "") + servicesPanel(h, now);
 }
 
 export function renderNotFound(name) {

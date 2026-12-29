@@ -249,13 +249,28 @@ test("native systemd services are shown with their status", () => {
   assert.match(html, /class="pill bad">failed/);
 });
 
-test("native services distinguish absent, empty, and unreadable systemd", () => {
+test("native services panel comes after the containers panel", () => {
+  const h = nas();
+  h.services = { state: "ok", active_count: 1, total: 1, units: [
+    { unit: "jellyfin.service", description: "Jellyfin", active: "active", sub: "running" },
+  ] };
+  const html = renderHost(h, { now: NOW });
+  const containers = html.indexOf("<h2>Containers</h2>");
+  const services = html.indexOf("<h2>Native services</h2>");
+  assert.ok(containers !== -1 && services !== -1);
+  assert.ok(containers < services);
+});
+
+test("native services hide absent and empty results, but report unreadable systemd", () => {
   const h = nas();
   h.services = { state: "absent", units: [], total: 0, active_count: 0 };
   assert.ok(!renderHost(h, { now: NOW }).includes("Native services"));
 
   h.services = { state: "empty", units: [], total: 0, active_count: 0 };
-  assert.match(renderHost(h, { now: NOW }), /No systemd services found/);
+  assert.ok(!renderHost(h, { now: NOW }).includes("Native services"));
+
+  h.services = { state: "ok", units: [], total: 0, active_count: 0 };
+  assert.ok(!renderHost(h, { now: NOW }).includes("Native services"));
 
   h.services = { state: "error", error: "permission denied", units: [], total: 0, active_count: 0 };
   assert.match(renderHost(h, { now: NOW }), /Couldn&#39;t read systemd services: permission denied/);

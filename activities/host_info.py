@@ -14,6 +14,8 @@ from temporalio import activity
 _SYSTEMD_SERVICES_CACHE_TTL = 3600
 _SYSTEMD_SERVICES_CACHE = {"polled_at": None, "result": None}
 _SYSTEMD_SERVICES_LOCK = threading.Lock()
+# Only these native units are reported; systemctl lists every service on the host.
+_REPORTED_SYSTEMD_UNITS = ("jellyfin.service",)
 
 
 def _os_pretty_name() -> str:
@@ -166,7 +168,7 @@ def _docker() -> Optional[dict]:
 
 
 def _query_systemd_services() -> Optional[dict]:
-    """None when systemd isn't available; otherwise loaded service units and any query error."""
+    """None when systemd isn't available; otherwise the reported service units and any query error."""
     if not shutil.which("systemctl"):
         return None
     try:
@@ -194,7 +196,7 @@ def _query_systemd_services() -> Optional[dict]:
             "description": unit.get("description") or "",
             "active": unit.get("active") or "unknown",
             "sub": unit.get("sub") or "",
-        } for unit in units],
+        } for unit in units if unit["unit"] in _REPORTED_SYSTEMD_UNITS],
         "error": None,
     }
 
