@@ -15,7 +15,7 @@ _SYSTEMD_SERVICES_CACHE_TTL = 3600
 _SYSTEMD_SERVICES_CACHE: dict[str, Any] = {"polled_at": None, "result": None}
 _SYSTEMD_SERVICES_LOCK = threading.Lock()
 # Only these native units are reported; systemctl lists every service on the host.
-_REPORTED_SYSTEMD_UNITS = ("jellyfin.service",)
+_REPORTED_SYSTEMD_UNITS = ("jellyfin.service", "ollama.service")
 
 
 def _os_pretty_name() -> str:

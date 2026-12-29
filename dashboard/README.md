@@ -32,7 +32,7 @@ Regenerate it after changing the payload shape:
 ## What the page shows
 
 - **Fleet:** counts (each says how many hosts it covers), filter chips, one card per host.
-- **Host:** system info, the native jellyfin systemd service, and OS/container update checks refresh hourly.
+- **Host:** system info, the native jellyfin and ollama systemd services, and OS/container update checks refresh hourly.
   The dashboard still polls Temporal every 15 seconds for display freshness; manual refresh and
   update-check actions run immediately. More than 10 pending packages collapse behind a toggle.
 - **Control plane banner:** controller down, Temporal unreachable, starting, dashboard error,
