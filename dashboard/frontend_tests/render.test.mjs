@@ -351,6 +351,13 @@ test("hardware panel: GPU and Raspberry Pi throttling", () => {
   assert.match(gpu, /RTX 4070/);
   assert.match(gpu, /12% · 1500 of 12282 MB · 51 °C/);
 
+  const missing = host("gpu-box");
+  Object.assign(missing.metrics.gpus[0], { utilization_pct: null, memory_used_mb: null, temp_c: null });
+  const missingHtml = renderHost(missing, { now: NOW });
+  assert.match(missingHtml, /RTX 4070/);
+  assert.match(missingHtml, /n\/a · n\/a · n\/a/);
+  assert.ok(!missingHtml.includes("null"));
+
   const pi = host("pi-hole");
   assert.match(renderHost(pi, { now: NOW }), /not throttled/);
   pi.metrics.pi.throttled = "throttled=0x50005";

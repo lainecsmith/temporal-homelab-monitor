@@ -259,8 +259,11 @@ function metricRow(h) {
 function hardwarePanel(h) {
   const m = h.metrics;
   if (!m) return "";
+  const num = (v, unit) => (typeof v === "number" ? `${v}${unit}` : "n/a");
+  const mem = (g) => (typeof g.memory_used_mb === "number" && typeof g.memory_total_mb === "number"
+    ? `${g.memory_used_mb} of ${g.memory_total_mb} MB` : "n/a");
   const rows = (m.gpus || []).map((g) =>
-    `<div class="row"><span>${esc(g.name)}</span><span class="small">${esc(g.utilization_pct)}% · ${esc(g.memory_used_mb)} of ${esc(g.memory_total_mb)} MB · ${esc(g.temp_c)} °C</span></div>`);
+    `<div class="row"><span>${esc(g.name)}</span><span class="small">${num(g.utilization_pct, "%")} · ${mem(g)} · ${num(g.temp_c, " °C")}</span></div>`);
   if (m.pi) {
     const temp = /temp=([\d.]+)/.exec(m.pi.soc_temp || "");
     const thr = /throttled=(0x[0-9a-f]+)/i.exec(m.pi.throttled || "");

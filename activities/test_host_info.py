@@ -11,6 +11,32 @@ def clear_systemd_services_cache(monkeypatch):
     monkeypatch.setattr(host_info, "_SYSTEMD_SERVICES_CACHE", {"polled_at": None, "result": None})
 
 
+def test_gpus_parse_decimal_values(monkeypatch):
+    monkeypatch.setattr(host_info.shutil, "which", lambda _: "/usr/bin/nvidia-smi")
+    monkeypatch.setattr(host_info, "_run", lambda *args, **kwargs: "NVIDIA RTX 4070, 12282, 1500, 34.91, 51.23")
+
+    assert host_info._gpus() == [{
+        "name": "NVIDIA RTX 4070",
+        "memory_total_mb": 12282,
+        "memory_used_mb": 1500,
+        "utilization_pct": 35,
+        "temp_c": 51,
+    }]
+
+
+def test_gpus_tolerate_unavailable_values(monkeypatch):
+    monkeypatch.setattr(host_info.shutil, "which", lambda _: "/usr/bin/nvidia-smi")
+    monkeypatch.setattr(host_info, "_run", lambda *args, **kwargs: "NVIDIA RTX 4070, 12282, 1500, [N/A], 51")
+
+    assert host_info._gpus() == [{
+        "name": "NVIDIA RTX 4070",
+        "memory_total_mb": 12282,
+        "memory_used_mb": 1500,
+        "utilization_pct": None,
+        "temp_c": 51,
+    }]
+
+
 def test_systemd_services_are_absent_when_systemctl_is_missing(monkeypatch):
     monkeypatch.setattr(host_info.shutil, "which", lambda _: None)
     assert host_info._systemd_services() is None
@@ -26,6 +52,7 @@ def test_systemd_services_reports_only_jellyfin(monkeypatch):
         returncode=0, stdout=json.dumps(units), stderr=""))
 
     result = host_info._systemd_services()
+    assert result is not None
     assert result["units"] == [units[0]]
     assert result["error"] is None
     assert result["checked_at"]
@@ -37,6 +64,7 @@ def test_systemd_query_errors_are_reported(monkeypatch):
         returncode=1, stdout="", stderr="System has not been booted with systemd"))
 
     result = host_info._systemd_services()
+    assert result is not None
     assert result["units"] == []
     assert result["error"] == "System has not been booted with systemd"
     assert result["checked_at"]

@@ -6,13 +6,13 @@ import shutil
 import subprocess
 import threading
 import time
-from typing import Optional
+from typing import Any, Optional
 
 import psutil
 from temporalio import activity
 
 _SYSTEMD_SERVICES_CACHE_TTL = 3600
-_SYSTEMD_SERVICES_CACHE = {"polled_at": None, "result": None}
+_SYSTEMD_SERVICES_CACHE: dict[str, Any] = {"polled_at": None, "result": None}
 _SYSTEMD_SERVICES_LOCK = threading.Lock()
 # Only these native units are reported; systemctl lists every service on the host.
 _REPORTED_SYSTEMD_UNITS = ("jellyfin.service",)
@@ -37,6 +37,13 @@ def _run(cmd: list, timeout: int = 5) -> Optional[str]:
         return None
 
 
+def _number(s: str) -> Optional[float]:
+    try:
+        return float(s.strip())
+    except ValueError:
+        return None
+
+
 def _gpus() -> list:
     if not shutil.which("nvidia-smi"):
         return []
@@ -47,13 +54,18 @@ def _gpus() -> list:
     ])
     gpus = []
     for line in (out or "").splitlines():
-        name, mem_total, mem_used, util, temp = [p.strip() for p in line.split(",")]
+        name, sep, rest = line.partition(",")
+        values = [p.strip() for p in rest.split(",")] if sep else []
+        if len(values) != 4:
+            continue  # unexpected output shape
+        # Newer drivers report decimals (e.g. '34.91') and '[N/A]' for unsupported fields.
+        mem_total, mem_used, util, temp = (_number(v) for v in values)
         gpus.append({
-            "name": name,
-            "memory_total_mb": int(mem_total),
-            "memory_used_mb": int(mem_used),
-            "utilization_pct": int(util),
-            "temp_c": int(temp),
+            "name": name.strip(),
+            "memory_total_mb": None if mem_total is None else round(mem_total),
+            "memory_used_mb": None if mem_used is None else round(mem_used),
+            "utilization_pct": None if util is None else round(util),
+            "temp_c": None if temp is None else round(temp),
         })
     return gpus
 
