@@ -103,6 +103,14 @@ def create_app(fleet: Fleet = None) -> FastAPI:
         except FileNotFoundError:
             return {
                 "characterSet": "default",
+                "sheet": {
+                    "frameWidth": 320,
+                    "frameHeight": 416,
+                    "columns": 3,
+                    "rows": 2,
+                    "poses": {"idle": 0, "side": 1, "walk1": 2, "walk2": 3, "jump": 4, "peek": 5},
+                    "layout": [["idle", "side", "walk1"], ["walk2", "jump", "peek"]],
+                },
                 "sets": {
                     "default": {
                         "base": "/static/characters/default/",

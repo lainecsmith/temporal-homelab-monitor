@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PACKAGE_LIMIT, esc, ago, renderBanner, renderFleet, renderHost, renderNotFound, hostCard, updatePills, filterHosts } from "../static/render.js";
+import { resolveCharacters } from "../static/characters.js";
+import { readFileSync as readCfg } from "node:fs";
 
 const fx = JSON.parse(readFileSync(new URL("./fixtures.json", import.meta.url), "utf8"));
 const NOW = Date.parse("2026-10-23T14:02:15+00:00");
@@ -83,12 +85,39 @@ test("an unreachable dashboard service overrides the control plane banner", () =
 
 // ---------------------------------------------------------------- fleet view
 
-test("healthy fleet shows counts and cards", () => {
+test("healthy fleet shows counts and overworld islands", () => {
   const html = renderFleet(fleet(), { now: NOW });
   assert.match(html, /4 of 5/);
   assert.match(html, /1 offline/);
-  assert.equal(count(html, 'class="card host"'), 5);
+  assert.equal(count(html, 'class="island host'), 5);
   assert.ok(!html.includes('class="banner'));
+});
+
+test("overworld places exactly one of each character and loads sprites from the active set", () => {
+  const html = renderFleet(fleet(), { now: NOW });
+  assert.equal(count(html, 'data-char="a"'), 1);
+  assert.equal(count(html, 'data-char="b"'), 1);
+  assert.match(html, /\/static\/characters\/default\/red-m\.png/);
+  assert.match(html, /\/static\/characters\/default\/green-l\.png/);
+});
+
+test("a new character set folder swaps sprite URLs without other markup changes", () => {
+  const cfg = JSON.parse(readCfg(new URL("../static/characters/config.json", import.meta.url), "utf8"));
+  cfg.characterSet = "custom";
+  const chars = resolveCharacters(cfg);
+  const html = renderFleet(fleet(), { now: NOW, characters: chars });
+  assert.match(html, /\/static\/characters\/custom\/red-m\.png/);
+  assert.match(html, /\/static\/characters\/custom\/green-l\.png/);
+  assert.equal(count(html, 'data-char="a"'), 1);
+  assert.equal(count(html, 'data-char="b"'), 1);
+});
+
+test("character config describes a matching 3x2 pose layout", () => {
+  const cfg = JSON.parse(readCfg(new URL("../static/characters/config.json", import.meta.url), "utf8"));
+  assert.deepEqual(cfg.sheet.layout, [["idle", "side", "walk1"], ["walk2", "jump", "peek"]]);
+  assert.equal(cfg.sheet.columns, 3);
+  assert.equal(cfg.sheet.rows, 2);
+  assert.equal(cfg.sheet.poses.peek, 5);
 });
 
 test("when the control plane is down, status is unknown and every host reads as last known", () => {
@@ -175,6 +204,7 @@ test("cards show security updates, reboot, image updates, GPU and SoC temperatur
   assert.match(media, /1 image</);
   assert.match(hostCard(host("gpu-box"), NOW), /GPU 12%/);
   assert.match(hostCard(host("pi-hole"), NOW), /SoC 52\.1 °C/);
+  assert.match(renderFleet(fleet(), { now: NOW }), /GPU 12%|12 OS · 3 security/);
 });
 
 // ---------------------------------------------------------------- update pills
@@ -229,8 +259,35 @@ test("containers: new versions, new builds and unknowns are told apart", () => {
   assert.match(html, /image has no registry digest/);
   assert.match(html, /unhealthy/);
   assert.match(html, /exited/);
+  assert.match(html, /10\.10\.3 → 10\.11\.2/);
+  assert.match(html, /16\.4 → 16\.15/);
   // redis and restic are up to date; the unknown image must not be counted among them
   assert.equal(count(html, ">Up to date<"), 2);
+});
+
+test("host panel shows both characters once, with a pipe peek in the docker list", () => {
+  const html = renderHost(nas(), { now: NOW });
+  assert.equal(count(html, 'data-char="a"'), 1);
+  assert.equal(count(html, 'data-char="b"'), 1);
+  assert.match(html, /pipe-peek/);
+  assert.match(html, /data-pose="peek"/);
+  assert.match(html, /System snapshot/);
+  assert.match(html, /Resources/);
+});
+
+test("an offline host has a clear offline state", () => {
+  const html = renderHost(host("pi-garage"), { now: NOW });
+  assert.match(html, /Host offline/);
+  assert.match(html, /This host is not responding/);
+  assert.match(html, /Offline · seen/);
+  assert.equal(count(html, 'data-char="a"'), 1);
+  assert.equal(count(html, 'data-char="b"'), 1);
+});
+
+test("expanded container view shows status and current to available version", () => {
+  const html = renderHost(nas(), { now: NOW, expandContainers: { jellyfin: true } });
+  assert.match(html, /Status: Up 2 hours/);
+  assert.match(html, /Version: <span class="version-arrow">10\.10\.3 → 10\.11\.2<\/span>/);
 });
 
 test("native systemd services are shown with their status", () => {
