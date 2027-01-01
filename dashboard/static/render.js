@@ -3,6 +3,8 @@
 // error text are all untrusted. Missing data is never drawn as zero or healthy: the payload
 // says which kind of "nothing" it is, and each area has wording for it.
 
+import { resolveCharacters, spriteStyle } from "./characters.js";
+
 export const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -42,8 +44,27 @@ function bar(label, pct, dim) {
 }
 
 const note = (text, tone = "") => `<p class="note ${tone}">${esc(text)}</p>`;
-const panel = (title, right, inner) =>
-  `<section class="panel"><div class="panel-head"><h2>${esc(title)}</h2><span class="muted small">${esc(right)}</span></div>${inner}</section>`;
+const panel = (title, right, inner, extra = "") =>
+  `<section class="panel ${extra}"><div class="panel-head"><h2>${esc(title)}</h2><span class="muted small">${esc(right)}</span></div>${inner}</section>`;
+
+function charsOf(opts = {}) {
+  return opts.characters && opts.characters.sheets ? opts.characters : resolveCharacters(opts.characterConfig);
+}
+
+export function sprite(chars, who, pose, extra = "") {
+  return `<span class="sprite ${extra}" data-char="${who}" data-pose="${esc(pose)}" style="${spriteStyle(chars, who, pose)}" ` +
+    `role="img" aria-label="${esc(chars.labels[who])}"></span>`;
+}
+
+function actor(chars, who, pose) {
+  const start = who === "a" ? "left:18%;top:72%" : "left:78%;top:72%";
+  return `<div class="actor" data-actor="${who}" style="${start}">${sprite(chars, who, pose, "actor-sprite")}</div>`;
+}
+
+// Exactly one of each character, used on the overworld and in host panels.
+export function characterPair(chars, poseA = "idle", poseB = "idle") {
+  return `<div class="actors" data-actors="pair">${actor(chars, "a", poseA)}${actor(chars, "b", poseB)}</div>`;
+}
 
 // ---------------------------------------------------------------- banner and notice
 
@@ -130,7 +151,6 @@ export function updatePills(h) {
   }
   if (im.state === "ok" && im.updates > 0) out.push({ text: plural(im.updates, "image"), tone: "info" });
   if (!out.length && u.state === "ok") {
-    // Only claim "up to date" when everything that applies was actually checked.
     const imagesFine = im.state === "ok" || im.state === "not_applicable";
     if (os.state === "ok" && imagesFine) out.push({ text: "Up to date", tone: "ok" });
     else if (os.state === "untracked" && im.state === "ok") out.push({ text: "Images up to date", tone: "ok" });
@@ -163,6 +183,52 @@ function extras(h) {
   return parts.join(" · ");
 }
 
+// ---------------------------------------------------------------- overworld layout
+
+export function islandLayout(count) {
+  const n = Math.max(0, count | 0);
+  const cols = 3;
+  return Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const leftToRight = row % 2 === 0;
+    const x = leftToRight ? 16 + col * 32 : 80 - col * 32;
+    const y = 28 + row * 42;
+    return { x, y, row, col };
+  });
+}
+
+export function mapHeight(count) {
+  const rows = Math.max(1, Math.ceil(Math.max(count, 1) / 3));
+  return 280 + rows * 230;
+}
+
+function islandTone(h) {
+  if (h.state === "offline") return "offline";
+  if (h.meta && h.meta.stale) return "stale";
+  if (h.state !== "online") return "collecting";
+  const u = h.summary || {};
+  if ((u.os_updates || 0) > 0 || (u.image_updates || 0) > 0 || u.reboot_required) return "alert";
+  return "online";
+}
+
+function pathSvg(points, height) {
+  if (points.length < 2) return "";
+  const d = points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
+  return `<svg class="world-paths" viewBox="0 0 100 ${height}" preserveAspectRatio="none" aria-hidden="true">` +
+    `<path d="${d}" fill="none" stroke="#c9842a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${d}" fill="none" stroke="#f0d078" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2.4 2.2"/></svg>`;
+}
+
+function scenery(height) {
+  return `<div class="scenery" aria-hidden="true">` +
+    `<div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>` +
+    `<div class="hill h1"></div><div class="hill h2"></div>` +
+    `<div class="pipe deco-pipe p1"></div><div class="pipe deco-pipe p2"></div>` +
+    `<div class="bush b1"></div><div class="bush b2"></div><div class="bush b3"></div>` +
+    `<div class="ground" style="height:${Math.max(48, height * 0.08)}px"></div></div>`;
+}
+
 // ---------------------------------------------------------------- fleet view
 
 export function filterHosts(hosts, filter) {
@@ -184,6 +250,28 @@ export function hostCard(h, now) {
     `<div class="muted small">${esc(m ? m.os : "")}</div></div>${statePill(h, now)}</div>` +
     `${body}<div class="pills">${pills}</div>` +
     `<div class="card-foot muted small"><span>${esc(software)}</span><span>${esc(extras(h))}</span></div></a>`;
+}
+
+export function hostIsland(h, now, pos, dimmed) {
+  const dim = Boolean(h.meta && h.meta.stale) || h.state !== "online";
+  const m = h.metrics;
+  const tone = islandTone(h);
+  const offline = h.state === "offline";
+  const stats = m
+    ? `CPU ${typeof m.cpu_pct === "number" ? Math.round(m.cpu_pct) + "%" : "n/a"} · Mem ${typeof m.mem_pct === "number" ? Math.round(m.mem_pct) + "%" : "n/a"} · Disk ${typeof m.disk_used_pct === "number" ? Math.round(m.disk_used_pct) + "%" : "n/a"}`
+    : (h.last_error || "Waiting for the first snapshot.");
+  const pills = h.has_data ? updatePills(h).map((p) => pill(p.text, p.tone)).join("") : "";
+  return `<a class="island host ${tone}${dimmed ? " dimmed" : ""}" href="#/host/${encodeURIComponent(h.host)}" ` +
+    `data-host="${esc(h.host)}" style="left:${pos.x}%;top:${pos.y}%">` +
+    `<div class="island-land"><div class="island-grass"></div><div class="island-dirt"></div>` +
+    (offline ? `<div class="island-flag">OFFLINE</div>` : `<div class="island-pipe"></div>`) +
+    `</div>` +
+    `<div class="island-card">` +
+    `<div class="card-head"><div class="strong ${dim ? "muted" : ""}">${esc(h.host)}</div>${statePill(h, now)}</div>` +
+    `<p class="muted small">${esc(stats)}</p>` +
+    (extras(h) ? `<p class="muted small">${esc(extras(h))}</p>` : "") +
+    (pills ? `<div class="pills">${pills}</div>` : "") +
+    `</div></a>`;
 }
 
 const metric = (label, value, sub, muted) =>
@@ -216,30 +304,77 @@ const busyLabel = (opts, key, idle, busy) => ((opts.busy || []).includes(key) ? 
 
 export function renderFleet(data, opts = {}) {
   const now = opts.now ?? Date.now(), filter = opts.filter || "all";
+  const chars = charsOf(opts);
   const fetched = data.hosts.map((h) => h.meta && h.meta.fetched_at).filter(Boolean).sort();
   const banner = renderBanner(data.control_plane, { apiError: opts.apiError, asOf: fetched[fetched.length - 1] });
   const shown = filterHosts(data.hosts, filter);
+  const shownNames = new Set(shown.map((h) => h.host));
   const chip = (value, label) => `<button class="chip ${filter === value ? "on" : ""}" data-action="filter" data-value="${value}">${label}</button>`;
+  const layout = islandLayout(data.hosts.length);
+  const height = mapHeight(data.hosts.length);
+  const points = data.hosts.map((h, i) => ({ x: layout[i].x, y: (layout[i].y / 100) * height }));
 
-  let list;
+  let mapInner;
   if (!data.hosts.length) {
-    list = `<div class="empty"><strong>No hosts yet</strong><p>Start a host agent with <code>uv run worker.py --role host</code> and it will appear here.</p></div>`;
+    mapInner = `<div class="empty"><strong>No hosts yet</strong><p>Start a host agent with <code>uv run worker.py --role host</code> and it will appear here.</p></div>`;
   } else if (!shown.length) {
-    list = `<div class="empty"><strong>No hosts match this filter</strong><p><button data-action="filter" data-value="all">Show all hosts</button></p></div>`;
+    mapInner = `<div class="empty"><strong>No hosts match this filter</strong><p><button data-action="filter" data-value="all">Show all hosts</button></p></div>`;
   } else {
-    list = `<div class="grid">${shown.map((h) => hostCard(h, now)).join("")}</div>`;
+    mapInner = data.hosts.map((h, i) => shownNames.has(h.host) ? hostIsland(h, now, layout[i], false) : "").join("");
   }
+
   const failing = data.fleet.failed_check_hosts || [];
   return banner + renderNotice(opts.notice) +
-    `<div class="topbar"><h1>Homelab</h1><div class="actions">` +
+    `<div class="topbar"><h1>Homelab Overworld</h1><div class="actions">` +
     `<button data-action="refresh-all">${busyLabel(opts, "all:refresh", "Refresh all", "Refreshing…")}</button>` +
     `<button data-action="check-all">${busyLabel(opts, "all:check", "Check for updates", "Checking…")}</button></div></div>` +
     metricCards(data) +
     (failing.length ? note(`Update checks are failing on ${failing.join(", ")}.`, "warn") : "") +
-    `<div class="chips">${chip("all", "All")}${chip("updates", "Has updates")}${chip("offline", "Offline")}</div>` + list;
+    `<div class="chips">${chip("all", "All")}${chip("updates", "Has updates")}${chip("offline", "Offline")}</div>` +
+    `<div class="overworld" data-map="1" style="height:${height}px">` +
+    scenery(height) + pathSvg(points, height) +
+    `<div class="islands">${mapInner}</div>` +
+    characterPair(chars, "idle", "idle") +
+    `</div>`;
 }
 
 // ---------------------------------------------------------------- host detail
+
+function sparkline(values, tone) {
+  const nums = values.filter((v) => typeof v === "number");
+  if (!nums.length) return `<svg class="spark" viewBox="0 0 120 36" aria-hidden="true"></svg>`;
+  const max = Math.max(100, ...nums);
+  const pts = nums.map((v, i) => {
+    const x = nums.length === 1 ? 8 : 8 + (i / (nums.length - 1)) * 104;
+    const y = 32 - (Math.max(0, v) / max) * 26;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const last = pts[pts.length - 1].split(",");
+  const line = nums.length === 1
+    ? `<line x1="8" y1="${last[1]}" x2="112" y2="${last[1]}" stroke="currentColor" stroke-width="2"/>`
+    : `<polyline fill="none" stroke="currentColor" stroke-width="2" points="${pts.join(" ")}"/>`;
+  return `<svg class="spark ${tone || ""}" viewBox="0 0 120 36" aria-hidden="true">${line}<circle cx="${last[0]}" cy="${last[1]}" r="2.5" fill="currentColor"/></svg>`;
+}
+
+function resourceGraphs(h, history) {
+  const m = h.metrics;
+  if (!m) return "";
+  const samples = (history && history.length) ? history : [{ cpu: m.cpu_pct, mem: m.mem_pct, disk: m.disk_used_pct }];
+  const stale = h.meta && h.meta.stale;
+  const graph = (label, key, current, sub) => {
+    const pct = typeof current === "number" ? `${Math.round(current)}%` : "n/a";
+    return `<div class="graph-card"><div class="graph-head"><span>${esc(label)}</span><strong class="${stale ? "muted" : level(current)}">${pct}</strong></div>` +
+      sparkline(samples.map((s) => s[key]), level(current)) +
+      `<p class="muted small">${esc(sub)}</p></div>`;
+  };
+  return `<section class="panel graphs"><div class="panel-head"><h2>Resources</h2>` +
+    `<span class="muted small">${samples.length > 1 ? `${samples.length} samples this session` : "current snapshot"}</span></div>` +
+    `<div class="graph-grid">` +
+    graph("CPU", "cpu", m.cpu_pct, `load ${(m.load_avg || []).join(" ")}`) +
+    graph("Memory", "mem", m.mem_pct, `${gb(m.mem_used_mb)} of ${gb(m.mem_total_mb)} GB`) +
+    graph("Disk /", "disk", m.disk_used_pct, `of ${Math.round(m.disk_total_gb)} GB`) +
+    `</div></section>`;
+}
 
 function metricRow(h) {
   const m = h.metrics;
@@ -321,13 +456,30 @@ const containerState = (c) => {
   return pill(c.state || "unknown", "muted");
 };
 
+function currentVersion(c) {
+  return c.image_version || c.image_tag || c.image || "unknown";
+}
+
+function availableVersion(c) {
+  const u = c.update || {};
+  if (u.state === "update_available") return u.newest_tag_same_major || u.newest_tag || (u.new_build ? "newer build" : null);
+  return null;
+}
+
+function versionArrow(c) {
+  const current = currentVersion(c);
+  const next = availableVersion(c);
+  if (next) return `<span class="version-arrow">${esc(current)} → ${esc(next)}</span>`;
+  return `<span class="muted">${esc(current)}</span>`;
+}
+
 function updateCell(c, ages) {
   const u = c.update || {};
   const waits = [ages[`image_tag|${c.image}`], ages[`image_build|${c.image}`]].filter((d) => d != null);
   const wait = waits.length ? `<div class="small muted">${Math.max(...waits) < 1 ? "new today" : `waiting ${Math.max(...waits)} d`}</div>` : "";
   switch (u.state) {
     case "update_available": {
-      const parts = [];
+      const parts = [versionArrow(c)];
       if (u.newest_tag_same_major) parts.push(pill(`${u.newest_tag_same_major} available`, "info"));
       if (u.newest_tag && u.newest_tag !== u.newest_tag_same_major) {
         parts.push(u.newest_tag_same_major ? `<div class="small muted">${esc(u.newest_tag)} is a new major</div>` : pill(`${u.newest_tag} available`, "info"));
@@ -335,30 +487,46 @@ function updateCell(c, ages) {
       if (u.new_build) parts.push(pill("Newer build of this tag", "info"));
       return parts.join("") + wait;
     }
-    case "up_to_date": return `<span class="muted">Up to date</span>`;
-    case "unknown": return `<span class="muted">Unknown</span><div class="small muted">${esc(u.reason || "")}</div>`;
-    default: return `<span class="muted">${esc(u.reason || "Not checked yet")}</span>`;
+    case "up_to_date": return `${versionArrow(c)}<div><span class="muted">Up to date</span></div>`;
+    case "unknown": return `${versionArrow(c)}<div><span class="muted">Unknown</span><div class="small muted">${esc(u.reason || "")}</div></div>`;
+    default: return `${versionArrow(c)}<div><span class="muted">${esc(u.reason || "Not checked yet")}</span></div>`;
   }
 }
 
-function containersPanel(h, ages) {
+function containersPanel(h, ages, chars, expanded) {
   const d = h.docker || {};
   if (d.state === "absent" || d.state === "unknown") return "";
   const pending = h.updates && h.updates.images && typeof h.updates.images.updates === "number" ? ` · ${h.updates.images.updates} with updates` : "";
   const right = d.state === "ok" ? `${d.running} running${pending}` : "";
+  const peek = `<div class="pipe-peek">${sprite(chars, "b", "peek", "peek-sprite")}</div>`;
   if (d.state === "error") {
-    return panel("Containers", "", note(`Docker isn't readable: ${d.error}`, "warn") +
-      (d.hint === "docker_permission" ? note("Add the agent's user to the docker group, then restart the worker: sudo usermod -aG docker $USER") : ""));
+    return panel("Containers", "", peek + note(`Docker isn't readable: ${d.error}`, "warn") +
+      (d.hint === "docker_permission" ? note("Add the agent's user to the docker group, then restart the worker: sudo usermod -aG docker $USER") : ""), "docker-panel");
   }
-  if (d.state === "empty") return panel("Containers", "", note("No containers on this host."));
+  if (d.state === "empty") return panel("Containers", "", peek + note("No containers on this host."), "docker-panel");
+  const open = expanded || {};
   const rows = d.containers.map((c) => {
     const cpu = typeof c.cpu_pct_of_host === "number" ? `${c.cpu_pct_of_host}%` : "n/a";
     const mem = typeof c.mem_used_mb === "number" ? `${Math.round(c.mem_used_mb)} MB` : "n/a";
-    return `<div class="crow"><div class="cname"><div class="strong">${esc(c.name)}</div><div class="mono small muted">${esc(c.image)}</div></div>` +
-      `<div>${containerState(c)}</div><div class="small">${cpu} · ${mem}</div><div>${updateCell(c, ages)}</div></div>`;
+    const isOpen = Boolean(open[c.name]);
+    const extra = isOpen
+      ? `<div class="container-expand">` +
+        `<div class="small">Status: ${esc(c.status || c.state || "unknown")}</div>` +
+        `<div class="small">Image: <span class="mono">${esc(c.image)}</span></div>` +
+        `<div class="small">Version: ${versionArrow(c)}</div>` +
+        `<div class="small">CPU ${typeof c.cpu_pct === "number" ? `${c.cpu_pct}%` : "n/a"} · Memory ${mem}` +
+        (typeof c.mem_limit_mb === "number" ? ` of ${Math.round(c.mem_limit_mb)} MB` : "") + `</div>` +
+        (c.ports ? `<div class="small">Ports: ${esc(c.ports)}</div>` : "") +
+        (c.health ? `<div class="small">Health: ${esc(c.health)}</div>` : "") +
+        `</div>`
+      : "";
+    return `<div class="crow-wrap"><button class="crow" data-action="toggle-container" data-value="${esc(c.name)}">` +
+      `<div class="cname"><div class="strong">${esc(c.name)}</div><div class="mono small muted">${esc(c.image)}</div></div>` +
+      `<div>${containerState(c)}</div><div class="small">${cpu} · ${mem}</div><div>${updateCell(c, ages)}</div></button>${extra}</div>`;
   }).join("");
   return panel("Containers", right,
-    `<div class="crow head small muted"><div>Container</div><div>State</div><div>CPU · Mem</div><div>Image update</div></div>${rows}`);
+    peek + `<div class="crow head small muted"><div>Container</div><div>State</div><div>CPU · Mem</div><div>Image update</div></div>${rows}`,
+    "docker-panel");
 }
 
 function servicesPanel(h, now) {
@@ -367,7 +535,6 @@ function servicesPanel(h, now) {
   if (s.state === "error") {
     return panel("Native services", checked, note(`Couldn't read systemd services: ${s.error}`, "warn"));
   }
-  // Nothing reported (or nothing to report): keep the section out of the page.
   if (s.state !== "ok" || !s.units || !s.units.length) return "";
   const right = `${s.active_count} active · ${s.total} total${checked ? ` · ${checked}` : ""}`;
   const rows = s.units.map((unit) => {
@@ -383,8 +550,32 @@ function servicesPanel(h, now) {
   return panel("Native services", right, rows);
 }
 
+function snapshotPanel(h, now) {
+  const m = h.metrics;
+  if (!m) return "";
+  const rows = [
+    ["OS", m.os],
+    ["Kernel", m.kernel],
+    ["Arch", m.arch],
+    ["Cores", m.cpu_cores],
+    ["Load", (m.load_avg || []).join(" ")],
+    ["Memory", typeof m.mem_used_mb === "number" ? `${gb(m.mem_used_mb)} of ${gb(m.mem_total_mb)} GB` : "n/a"],
+    ["Disk /", typeof m.disk_used_pct === "number" ? `${m.disk_used_pct}% of ${Math.round(m.disk_total_gb)} GB` : "n/a"],
+    ["Last seen", h.last_seen ? ago(h.last_seen, now) : "never"],
+  ].map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="small">${esc(v ?? "n/a")}</span></div>`).join("");
+  return panel("System snapshot", m.os || "", rows);
+}
+
+function offlineBanner(h, now) {
+  if (h.state !== "offline") return "";
+  const seen = h.last_seen ? ` Last seen ${ago(h.last_seen, now)}.` : "";
+  return `<div class="offline-banner" role="status"><strong>Host offline</strong>` +
+    `<p>This host is not responding.${esc(seen)} Showing the last snapshot it reported.</p></div>`;
+}
+
 export function renderHost(h, ctx = {}) {
   const now = ctx.now ?? Date.now();
+  const chars = charsOf(ctx);
   const ages = {};
   for (const p of h.pending_updates || []) ages[`${p.kind}|${p.name}`] = p.age_days;
   const m = h.metrics;
@@ -395,18 +586,25 @@ export function renderHost(h, ctx = {}) {
   const noData = !h.has_data
     ? panel("No snapshot yet", "", note(h.last_error ? `Last error: ${h.last_error}` : "Waiting for the first snapshot."))
     : "";
+  const docker = h.has_data ? containersPanel(h, ages, chars, ctx.expandContainers) : "";
+  const peekFallback = docker ? "" : `<div class="pipe-peek standalone">${sprite(chars, "b", "peek", "peek-sprite")}</div>`;
   return renderBanner(ctx.controlPlane, { apiError: ctx.apiError, asOf: h.meta && h.meta.fetched_at }) +
     renderNotice(ctx.notice) +
-    `<a class="back" href="#/">Back to fleet</a>` +
+    `<div class="level-panel ${h.state === "offline" ? "is-offline" : ""}">` +
+    `<a class="back" href="#/">Back to overworld</a>` +
     `<div class="topbar"><div><div class="title-row"><h1>${esc(h.host)}</h1>${statePill(h, now)}</div>` +
-    `<p class="muted small">${esc(sub + seen)}</p></div><div class="actions">` +
+    `<p class="muted small">${esc(sub + seen)}</p></div><div class="actions hud-actions">` +
     `<button data-action="refresh" data-host="${esc(enc)}">${busy.includes(`${h.host}:refresh`) ? "Refreshing…" : "Refresh"}</button>` +
     `<button data-action="check-updates" data-host="${esc(enc)}">${busy.includes(`${h.host}:check`) ? "Checking…" : "Check for updates"}</button></div></div>` +
-    noData + metricRow(h) + hardwarePanel(h) +
+    offlineBanner(h, now) +
+    `<div class="panel-cast"><div class="cast-stand">${sprite(chars, "a", h.state === "offline" ? "side" : "idle", "stand-sprite")}</div>` +
+    peekFallback + `</div>` +
+    noData + snapshotPanel(h, now) + metricRow(h) + resourceGraphs(h, ctx.history) + hardwarePanel(h) +
     (h.has_data ? osPanel(h, now, ages, ctx.expandPackages) : "") +
-    (h.has_data ? containersPanel(h, ages) : "") + servicesPanel(h, now);
+    docker + servicesPanel(h, now) +
+    `</div>`;
 }
 
 export function renderNotFound(name) {
-  return `<a class="back" href="#/">Back to fleet</a><div class="empty"><strong>Unknown host</strong><p>${esc(name)} isn't registered with the dashboard.</p></div>`;
+  return `<a class="back" href="#/">Back to overworld</a><div class="empty"><strong>Unknown host</strong><p>${esc(name)} isn't registered with the dashboard.</p></div>`;
 }

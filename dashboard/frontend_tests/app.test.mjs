@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const fx = JSON.parse(readFileSync(new URL("./fixtures.json", import.meta.url), "utf8"));
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
-const cards = (html) => html.split('class="card host"').length - 1;
+const cards = (html) => html.split('class="island host').length - 1;
 let run = 0;
 
 // Installs fakes, loads a fresh copy of app.js, lets its first load finish.
@@ -40,13 +40,21 @@ const fleetRoutes = (extra = {}) => (m, p) => extra[`${m} ${p}`] ?? (
   : p === "/api/hosts/nas" ? ok(fx.host_nas)
   : p === "/api/health" ? ok({ state: "ok" })
   : p === "/api/poll" ? ok(fx.fleet_ok)
+  : p === "/api/characters" ? ok({
+      characterSet: "default",
+      sheet: { frameWidth: 320, frameHeight: 416, columns: 3, rows: 2,
+        poses: { idle: 0, side: 1, walk1: 2, walk2: 3, jump: 4, peek: 5 } },
+      sets: { default: { base: "/static/characters/default/", a: "red-m.png", b: "green-l.png" } },
+    })
   : p.endsWith("/refresh") || p.endsWith("/check-updates") ? ok({ sent: true, queued: false }, 202)
   : ok({ detail: "Unknown host." }, 404));
 
-test("startup loads the fleet and renders a card per host", async () => {
+test("startup loads the character set and the fleet, then renders an island per host", async () => {
   const app = await boot(fleetRoutes());
-  assert.deepEqual(app.calls, ["GET /api/hosts"]);
+  assert.deepEqual(app.calls, ["GET /api/characters", "GET /api/hosts"]);
   assert.equal(cards(app.root.innerHTML), 5);
+  assert.equal(app.root.innerHTML.split('data-char="a"').length - 1, 1);
+  assert.equal(app.root.innerHTML.split('data-char="b"').length - 1, 1);
 });
 
 test("an unreachable dashboard service shows a banner instead of a blank page", async () => {
@@ -61,6 +69,20 @@ test("retry asks the API to poll, then reloads", async () => {
   app.calls.length = 0;
   await app.click({ action: "retry" });
   assert.deepEqual(app.calls, ["POST /api/poll", "GET /api/hosts"]);
+});
+
+test("switching characterSet in the API config swaps sprite sheets", async () => {
+  const app = await boot(fleetRoutes({
+    "GET /api/characters": ok({
+      characterSet: "custom",
+      sets: {
+        default: { base: "/static/characters/default/", a: "red-m.png", b: "green-l.png" },
+        custom: { base: "/static/characters/custom/", a: "red-m.png", b: "green-l.png" },
+      },
+    }),
+  }));
+  assert.match(app.root.innerHTML, /\/static\/characters\/custom\/red-m\.png/);
+  assert.match(app.root.innerHTML, /\/static\/characters\/custom\/green-l\.png/);
 });
 
 test("filter chips filter without calling the API", async () => {
@@ -99,7 +121,7 @@ test("a failed signal says so and clears the busy state", async () => {
 
 test("the detail route loads the host and the control plane state", async () => {
   const app = await boot(fleetRoutes(), "#/host/nas");
-  assert.deepEqual(app.calls.sort(), ["GET /api/health", "GET /api/hosts/nas"]);
+  assert.deepEqual(app.calls.sort(), ["GET /api/characters", "GET /api/health", "GET /api/hosts/nas"]);
   assert.match(app.root.innerHTML, /openssl/);
 });
 
@@ -115,6 +137,7 @@ test("navigating to a host loads it, and the old host never lingers", async () =
   assert.match(app.root.innerHTML, /Loading…/);
   await flush();
   assert.match(app.root.innerHTML, /openssl/);
+  assert.match(app.root.innerHTML, /pipe-peek/);
 });
 
 test("the package toggle expands and collapses, and resets when you leave the host", async () => {
