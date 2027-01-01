@@ -93,6 +93,25 @@ def create_app(fleet: Fleet = None) -> FastAPI:
         except GatewayError as e:
             raise http_error(e)
 
+    @app.get("/api/characters")
+    async def characters():
+        """Character set config. Frontend uses this to load the correct sprites."""
+        import json
+        cfg_path = STATIC / "characters" / "config.json"
+        try:
+            return json.loads(cfg_path.read_text())
+        except FileNotFoundError:
+            return {
+                "characterSet": "default",
+                "sets": {
+                    "default": {
+                        "base": "/static/characters/default/",
+                        "a": "red-m.png",
+                        "b": "green-l.png"
+                    }
+                }
+            }
+
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
 

@@ -18,6 +18,30 @@ const state = {
   html: "",
 };
 
+let characterSet = {
+  base: "/static/characters/default/",
+  a: "red-m.png",
+  b: "green-l.png",
+};
+
+async function loadCharacterSet() {
+  try {
+    const cfg = await api("/api/characters");
+    const setName = cfg.characterSet || "default";
+    const set = (cfg.sets && cfg.sets[setName]) || cfg.sets?.default;
+    if (set) {
+      characterSet = {
+        base: set.base || characterSet.base,
+        a: set.a || "red-m.png",
+        b: set.b || "green-l.png",
+      };
+    }
+  } catch {
+    // keep defaults
+  }
+}
+
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function api(path, options) {
@@ -161,4 +185,4 @@ window.addEventListener("hashchange", () => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 setInterval(() => { if (!document.hidden) load(); }, POLL_MS);
 
-load();
++loadCharacterSet().then(() => load());

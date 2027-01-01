@@ -1,0 +1,15 @@
+{
+  "characterSet": "default",
+  "sets": {
+    "default": {
+      "base": "/static/characters/default/",
+      "a": "red-m.png",
+      "b": "green-l.png"
+    },
+    "custom": {
+      "base": "/static/characters/custom/",
+      "a": "red-m.png",
+      "b": "green-l.png"
+    }
+  }
+}
